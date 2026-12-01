@@ -4,15 +4,32 @@ version = "0.1.0"
 edition = "2024"
 
 [lib]
-path="src/lib.rs"
+path = "src/lib.rs"
 
 [[bin]]
-path="src/main.rs"
-name="zero2prod"
+path = "src/main.rs"
+name = "zero2prod"
 
 [dependencies]
-actix-web = { version = "4", default-features = false, features = ["macros", "unicode"] }
+actix-web = { version = "4", default-features = false, features = [
+    "macros",
+    "unicode",
+] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde = { version = "1.0", features = ["derive"] }
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "tls-rustls",
+    "postgres",
+    "macros",
+    "migrate",
+    "uuid",
+    "chrono",
+] }
+config = { version = "0.15", default-features = false, features = ["yaml"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
 
 [dev-dependencies]
 reqwest = { version = "0.13", features = ["json"] }

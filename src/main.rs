@@ -1,10 +1,14 @@
+use sqlx::PgPool;
 use std::net::TcpListener;
-
-use zero2prod::run;
+use zero2prod::{configuration::get_config, startup::run};
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("Failed to bind random port");
-    println!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
-    run(listener)?.await
+    let cfg = get_config().expect("Failed to read configuration.");
+    let conn = PgPool::connect(&cfg.database.connection_string())
+        .await
+        .expect("Failed to connect to Postgres");
+    let addr = format!("127.0.0.1:{}", cfg.application_port);
+    let listener = TcpListener::bind(addr)?;
+    run(listener, conn)?.await
 }

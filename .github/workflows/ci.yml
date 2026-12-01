@@ -13,6 +13,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  DATABASE_URL: postgres://postgres:password@localhost:5432/newsletter
 
 permissions:
   contents: read
@@ -31,6 +32,10 @@ jobs:
   clippy:
     name: clippy
     runs-on: ubuntu-latest
+    env:
+      # Force sqlx to use the committed query metadata (.sqlx/) instead of
+      # connecting to a database. The test job verifies that metadata is fresh.
+      SQLX_OFFLINE: true
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -42,16 +47,55 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: newsletter
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@nextest
       - uses: Swatinem/rust-cache@v2
+      - name: Install sqlx-cli
+        uses: taiki-e/cache-cargo-install-action@v3
+        with:
+          tool: sqlx-cli@0.9.0
+          locked: false
+          no-default-features: true
+          features: rustls,postgres
+      - name: Migrate database
+        run: sqlx migrate run
       - run: cargo nextest run --all-features --locked
+      - name: Check that queries are fresh
+        run: cargo sqlx prepare --workspace --check -- --all-targets
 
   coverage:
     name: coverage
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: newsletter
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -60,13 +104,20 @@ jobs:
       - uses: taiki-e/install-action@cargo-llvm-cov
       - uses: taiki-e/install-action@nextest
       - uses: Swatinem/rust-cache@v2
-      # raise threshold as needed later.
+      - name: Install sqlx-cli
+        uses: taiki-e/cache-cargo-install-action@v3
+        with:
+          tool: sqlx-cli@0.9.0
+          locked: false
+          no-default-features: true
+          features: rustls,postgres
+      - name: Migrate database
+        run: sqlx migrate run
       - run: cargo llvm-cov nextest --all-features --locked --lcov --summary-only --output-path lcov.info --fail-under-lines 0
 
   audit:
     name: cargo audit
     runs-on: ubuntu-latest
-    continue-on-error: true   # non blocking
     steps:
       - uses: actions/checkout@v7
       - uses: taiki-e/install-action@cargo-audit
